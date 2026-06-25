@@ -103,6 +103,3 @@ relatório (item 2.f):
   pede para discutir na etapa de "Desvantagens e limitações" (2.c) e na
   "Análise Crítica" (2.f) — e é também um ótimo ponto de comparação para a
   Fase 2, com o Algoritmo Genético.
-- Se quiser instâncias 30×30/50×50 mais tratáveis para demonstração, gere com
-  `density` mais baixa (ex.: 0.1–0.2) via `generate_test_case(...)`, ou crie
-  manualmente uma instância "desenho" (poucos blocos grandes e bem definidos).
