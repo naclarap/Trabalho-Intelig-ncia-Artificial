@@ -1,78 +1,153 @@
-"""
-main.py
-
-Ponto de entrada para resolver uma instancia de Nonograma via Backtracking.
-
-Uso:
-    python main.py caminho/para/instancia.txt
-"""
-
 import sys
-from pathlib import Path
-from typing import List, Tuple
+import os
 
-from board import NonogramBoard
-from backtracking_solver import BacktrackingSolver
-
-
-def parse_instance_file(file_path: str) -> Tuple[List[List[int]], List[List[int]]]:
-    """Le um arquivo .txt no formato padrao do projeto e retorna as dicas.
-
-    Formato esperado (ver README.md para detalhes):
-        linha 1:            R C
-        proximas R linhas:  dica de cada linha   (ex.: "2 1" ou "0")
-        proximas C linhas:  dica de cada coluna  (ex.: "3" ou "0")
-
-    Args:
-        file_path: caminho do arquivo .txt de entrada.
-
-    Returns:
-        Tupla (row_clues, col_clues).
-    """
-    with open(file_path, "r", encoding="utf-8") as file:
-        raw_lines = [line.strip() for line in file if line.strip() != ""]
-
-    num_rows, num_cols = map(int, raw_lines[0].split())
-
-    def parse_clue(text: str) -> List[int]:
-        values = list(map(int, text.split()))
-        return [] if values == [0] else values
-
-    row_clues = [parse_clue(raw_lines[1 + i]) for i in range(num_rows)]
-    col_clues = [parse_clue(raw_lines[1 + num_rows + i]) for i in range(num_cols)]
-    return row_clues, col_clues
+from tabuleiro import (
+    limpar_tela, imprimeNonograma, MAGENTA, YELLOW, BOLD, RED, BG_GREEN
+)
+from metodos import resolver_backtracking, resolver_genetico, resolver_hibrido
 
 
-def main() -> None:
-    if len(sys.argv) < 2:
-        print("Uso: python main.py <caminho_para_instancia.txt>")
-        sys.exit(1)
+def exibir_resultado(
+    jogo: list,
+    linha: int,
+    coluna: int,
+    nL: list,
+    nC: list,
+    maiorL: int,
+    maiorC: int,
+    cabecalhoL_visual: list,
+    cabecalhoC: list,
+    resultado_solver: any,
+    algoritmo: str
+) -> None:
+    # 1. Limpa a tela e exibe a identidade visual
+    limpar_tela()
+    menu()
+    
+    # 2. Imprime o tabuleiro completamente resolvido
+    imprimeNonograma(jogo, linha, coluna, nL, nC, maiorL, maiorC, cabecalhoL_visual, cabecalhoC)
+    print(BOLD("\nPROCESSO FINALIZADO!"))
+    
+    # 3. Cabeçalho do Relatório de Métricas
+    print(f"\n{BOLD('MÉTRICAS — ' + algoritmo.upper())}")
+    print("─" * 52)
 
-    instance_path = sys.argv[1]
-    if not Path(instance_path).is_file():
-        print(f"Arquivo nao encontrado: {instance_path}")
-        sys.exit(1)
-
-    row_clues, col_clues = parse_instance_file(instance_path)
-    board = NonogramBoard(row_clues, col_clues)
-
-    print(f"Instancia: {instance_path}")
-    print(f"Dimensoes: {board.num_rows}x{board.num_cols}")
-
-    solver = BacktrackingSolver(board)
-    solution = solver.solve()
-
-    print("-" * 40)
-    if solution is None:
-        print("Nenhuma solucao encontrada (instancia insatisfativel).")
+    # Se o solver retornar o dicionário correto com as métricas
+    if isinstance(resultado_solver, dict) and "metrics" in resultado_solver:
+        metrics_data = resultado_solver["metrics"]
+        
+        # Imprime cada chave e valor perfeitamente alinhados à esquerda e direita
+        for chave, valor in metrics_data.items():
+            print(f"  {chave:<26} {valor:>20}")
+            
     else:
-        print("Solucao encontrada:\n")
-        print(board.render_with_clues())
+        # Fallback caso o solver ainda esteja retornando apenas True/False (o seu caso atual)
+        status_txt = "Sim" if resultado_solver is True else "Não"
+        print(f"  {'Algoritmo':<26} {algoritmo:>20}")
+        print(f"  {'Dimensões':<26} {f'{linha}x{coluna}':>20}")
+        print(f"  {'Resolvido':<26} {status_txt:>20}")
+        print("─" * 52)
+        print(RED("  ⚠ Atenção: Modifique o retorno do seu solver em 'metodos.py'"))
+        print(RED("  para devolver o dicionário gerado pelo Metrics.build()."))
+        
+    print("─" * 52)
+    print()
 
-    print("-" * 40)
-    print(f"Tempo de execucao : {solver.elapsed_time:.6f} s")
-    print(f"Nos visitados      : {solver.nodes_visited}")
-    print(f"Backtracks         : {solver.backtrack_count}")
+
+def menu():
+    # Exibe a Logo ASCII 
+    print(MAGENTA("""
+    ███╗   ██╗ ██████╗ ███╗   ██╗ ██████╗  ██████╗ ██████╗  █████╗ ███╗   ███╗ █████╗
+    ████╗  ██║██╔═══██╗████╗  ██║██╔═══██╗██╔════╝ ██╔══██╗██╔══██╗████╗ ████║██╔══██╗
+    ██╔██╗ ██║██║   ██║██╔██╗ ██║██║   ██║██║   ███╗██████╔╝███████║██╔████╔██║███████║
+    ██║╚██╗██║██║   ██║██║╚██╗██║██║   ██║██║   ██║██╔══██╗██╔══██║██║╚██╔╝██║██╔══██║
+    ██║ ╚████║╚██████╔╝██║ ╚████║╚██████╔╝╚██████╔╝██║  ██║██║  ██║██║ ╚═╝ ██║██║  ██║
+    ╚═╝  ╚═══╝ ╚═════╝ ╚═╝  ╚═══╝ ╚═════╝  ╚═════╝ ╚═╝  ╚═╝╚═╝   ╚═╝╚═╝     ╚═╝╚═╝   ╚═╝
+    """))
+
+
+def comandos(jogo, linha, coluna, nL, nC, maiorL, maiorC, cabecalhoL_visual, cabecalhoC):
+    while True:
+        print(BG_GREEN("                      MÉTODOS DE RESOLUÇÃO                      ".center(75)))
+        print()
+        print(f"{'Opção':<12}                                       Descrição")
+        print("-"*75)
+        print(f"{MAGENTA('1'):<12}{'Backtracking ':<32}  Busca exata recursiva com podas heurísticas")
+        print(f"{YELLOW('2'):<12}{'Algoritmo Genético':<32}  Evolução populacional por busca estocástica")
+        print(f"{BOLD('3'):<12}{'Método Híbrido':<32} Processamento AG → Refinamento por Backtracking")
+        print(f"{BOLD('sair'):<12}                                 {'Encerra o Programa':<32}")
+        print()
+
+        entrada = input(BOLD("Escolha uma opção (1, 2, 3) ou digite 'sair': ")).strip().lower()
+        
+        if not entrada:
+            continue
+
+        if entrada == "sair":
+            limpar_tela()
+            print(BOLD("Obrigado por jogar ") + MAGENTA("<3") + BOLD("!"))
+            break
+            
+        elif entrada in ["1", "2", "3"]:
+            if entrada == "1":
+                res = resolver_backtracking(jogo, linha, coluna, cabecalhoL_visual, cabecalhoC)
+                exibir_resultado(jogo, linha, coluna, nL, nC, maiorL, maiorC, cabecalhoL_visual, cabecalhoC, res, "BT")
+            elif entrada == "2":
+                res = resolver_genetico(jogo, linha, coluna, cabecalhoL_visual, cabecalhoC)
+                exibir_resultado(jogo, linha, coluna, nL, nC, maiorL, maiorC, cabecalhoL_visual, cabecalhoC, res, "AG")
+            elif entrada == "3":
+                res = resolver_hibrido(jogo, linha, coluna, cabecalhoL_visual, cabecalhoC)
+                exibir_resultado(jogo, linha, coluna, nL, nC, maiorL, maiorC, cabecalhoL_visual, cabecalhoC, res, "HD")
+            break
+        else:
+            limpar_tela()
+            menu()
+            imprimeNonograma(jogo, linha, coluna, nL, nC, maiorL, maiorC, cabecalhoL_visual, cabecalhoC)
+            print(RED("\nOpção Inválida! Escolha 1, 2, 3 ou digite 'sair'.\n"))
+
+
+def main():
+    if len(sys.argv) == 1:
+        arq = input("Por favor, digite o nome do arquivo do nonograma (ex: instancias/nonogram_5x5.txt):\n").strip()
+        limpar_tela()
+    else:
+        arq = sys.argv[1]
+
+    try:
+        with open(arq, "r", encoding="utf-8") as file:
+            linhas_arquivo = [l.strip() for l in file.readlines() if l.strip()]
+    except FileNotFoundError:
+        print(f"Erro ao abrir o arquivo {arq}")
+        return
+
+    if not linhas_arquivo:
+        return
+
+    dimensoes = linhas_arquivo[0].split()
+    linha, coluna = int(dimensoes[0]), int(dimensoes[1])
+
+    cabecalhoL, cabecalhoC = [], []
+    idx = 1
+    for _ in range(linha):
+        cabecalhoL.append(list(map(int, linhas_arquivo[idx].split())))
+        idx += 1
+
+    for _ in range(coluna):
+        cabecalhoC.append(list(map(int, linhas_arquivo[idx].split())))
+        idx += 1
+
+    nL = [len(clue) for clue in cabecalhoL]
+    nC = [len(clue) for clue in cabecalhoC]
+    maiorL, maiorC = max(nL), max(nC)
+
+    cabecalhoL_visual = [clue[::-1] for clue in cabecalhoL]
+    jogo = [['.' for _ in range(coluna)] for _ in range(linha)]
+
+    # --- FLUXO DO PROGRAMA ---
+    limpar_tela()
+    menu()  # 1. Logo
+    imprimeNonograma(jogo, linha, coluna, nL, nC, maiorL, maiorC, cabecalhoL_visual, cabecalhoC) # 2. Matriz Lida
+    comandos(jogo, linha, coluna, nL, nC, maiorL, maiorC, cabecalhoL_visual, cabecalhoC) # 3. Menu de Opções
 
 
 if __name__ == "__main__":
